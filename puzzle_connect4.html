@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>パズル×四目並べ 対戦ゲーム</title>
+<meta name="description" content="ブラウザで遊べるローカル2人対戦パズル四目並べゲーム">
+<style>
+/* ===== RESET & BASE ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;900&display=swap');
+
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #242836;
+  --border: #2e3345;
+  --text: #e8eaf0;
+  --text-dim: #8b8fa5;
+  --p1: #ff8c42;
+  --p1-glow: rgba(255, 140, 66, 0.4);
+  --p1-light: #ffa860;
+  --p2: #4ecdc4;
+  --p2-glow: rgba(78, 205, 196, 0.4);
+  --p2-light: #6eddd6;
+  --block: #6b7280;
+  --block-light: #9ca3af;
+  --neutral: #a78bfa;
+  --highlight: rgba(255, 255, 100, 0.25);
+  --danger: #ef4444;
+  --convex-color: #fbbf24;
+  --concave-color: #60a5fa;
+  --wall-color: #6b7280;
+}
+
+body {
+  font-family: 'Noto Sans JP', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ===== HEADER ===== */
+.header {
+  text-align: center;
+  padding: 16px 20px 10px;
+  background: linear-gradient(135deg, var(--surface), var(--surface2));
+  border-bottom: 1px solid var(--border);
+  position: relative;
+}
+.header h1 {
+  font-size: 1.4rem;
+  font-weight: 900;
+  background: linear-gradient(135deg, var(--p1), var(--p2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: 2px;
+}
+
+/* ===== TURN BANNER ===== */
+.turn-banner {
+  text-align: center;
+  padding: 10px;
+  font-size: 1.2rem;
+  font-weight: 700;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+.turn-banner.p1 {
+  background: linear-gradient(90deg, rgba(255,140,66,0.15), transparent, rgba(255,140,66,0.15));
+  color: var(--p1);
+  border-bottom: 2px solid var(--p1);
+}
+.turn-banner.p2 {
+  background: linear-gradient(90deg, rgba(78,205,196,0.15), transparent, rgba(78,205,196,0.15));
+  color: var(--p2);
+  border-bottom: 2px solid var(--p2);
+}
+
+/* ===== INFO BAR ===== */
+.info-bar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+  flex-wrap: wrap;
+}
+.info-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dim);
+}
+.info-item .val {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* ===== MAIN LAYOUT ===== */
+.game-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+
+/* ===== HAND AREA ===== */
+.hand-section {
+  width: 100%;
+  max-width: 800px;
+  background: var(--surface);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  transition: all 0.3s ease;
+}
+.hand-section.active {
+  box-shadow: 0 0 20px var(--p1-glow);
+  border-color: var(--p1);
+}
+.hand-section.active.p2-hand {
+  box-shadow: 0 0 20px var(--p2-glow);
+  border-color: var(--p2);
+}
+.hand-section.inactive {
+  opacity: 0.4;
+  filter: grayscale(0.4);
+}
+.hand-label {
+  font-weight: 700;
+  font-size: 0.9rem;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hand-label .dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.hand-label .dot.p1 { background: var(--p1); }
+.hand-label .dot.p2 { background: var(--p2); }
+.hand-cards {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ===== PIECE CARD (in hand) ===== */
+.piece-card {
+  width: 70px; height: 70px;
+  border-radius: 8px;
+  border: 2px solid var(--border);
+  background: var(--surface2);
+  cursor: pointer;
+  position: relative;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.piece-card:hover {
+  border-color: var(--text-dim);
+  transform: translateY(-2px);
+}
+.piece-card.selected {
+  border-color: #fbbf24;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.5);
+  transform: translateY(-3px);
+}
+.piece-card .piece-mini {
+  width: 54px; height: 54px;
+  position: relative;
+}
+
+/* ===== CONTROLS ===== */
+.controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+.btn {
+  padding: 8px 18px;
+  border: none;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn-rotate {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: white;
+}
+.btn-pass {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: white;
+}
+.btn-restart {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: white;
+}
+
+.selected-info {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.edge-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.75rem;
+}
+.edge-label .sym {
+  font-weight: 900;
+  font-size: 0.9rem;
+}
+.edge-label .sym.convex { color: var(--convex-color); }
+.edge-label .sym.concave { color: var(--concave-color); }
+.edge-label .sym.wall { color: var(--wall-color); }
+
+/* ===== BOARD ===== */
+.board-wrapper {
+  overflow: auto;
+  max-width: 100%;
+  max-height: 55vh;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  position: relative;
+}
+.board {
+  display: grid;
+  gap: 0;
+  width: max-content;
+  margin: auto;
+}
+.cell {
+  width: 52px; height: 52px;
+  border: 1px solid rgba(255,255,255,0.05);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease;
+}
+.cell.placeable {
+  background: var(--highlight);
+  cursor: pointer;
+}
+.cell.placeable:hover {
+  background: rgba(255,255,100,0.45);
+}
+.cell.occupied { cursor: default; }
+
+/* ===== PIECE ON BOARD ===== */
+.board-piece {
+  width: 100%; height: 100%;
+  position: relative;
+}
+
+/* ===== PIECE RENDERING (SVG-like with divs) ===== */
+.piece-visual {
+  width: 100%; height: 100%;
+  position: relative;
+  border-radius: 4px;
+}
+.piece-visual .body {
+  position: absolute;
+  inset: 8px;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+.piece-visual.p1 .body { background: var(--p1); box-shadow: 0 0 8px var(--p1-glow); }
+.piece-visual.p2 .body { background: var(--p2); box-shadow: 0 0 8px var(--p2-glow); }
+.piece-visual.block .body { background: var(--block); }
+.piece-visual.neutral .body { background: var(--neutral); box-shadow: 0 0 8px rgba(167,139,250,0.3); }
+
+/* Edge connectors */
+.piece-visual .edge {
+  position: absolute;
+  z-index: 2;
+}
+/* Top edge */
+.piece-visual .edge.top {
+  top: 0; left: 50%; transform: translateX(-50%);
+  width: 14px; height: 10px;
+}
+/* Bottom edge */
+.piece-visual .edge.bottom {
+  bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 14px; height: 10px;
+}
+/* Left edge */
+.piece-visual .edge.left {
+  left: 0; top: 50%; transform: translateY(-50%);
+  width: 10px; height: 14px;
+}
+/* Right edge */
+.piece-visual .edge.right {
+  right: 0; top: 50%; transform: translateY(-50%);
+  width: 10px; height: 14px;
+}
+
+/* Convex: protrusion out of body */
+.piece-visual .edge.convex {
+  border-radius: 3px;
+}
+.piece-visual.p1 .edge.convex { background: var(--p1-light); }
+.piece-visual.p2 .edge.convex { background: var(--p2-light); }
+.piece-visual.block .edge.convex { background: var(--block-light); }
+.piece-visual.neutral .edge.convex { background: #c4b5fd; }
+
+/* Concave: indentation shown as dark slot */
+.piece-visual .edge.concave {
+  border-radius: 2px;
+  background: rgba(0,0,0,0.5) !important;
+}
+
+/* Wall: no connector shown, instead a thick border line */
+.piece-visual .edge.wall {
+  background: transparent !important;
+}
+.piece-visual .edge.wall::after {
+  content: '';
+  position: absolute;
+  background: rgba(255,255,255,0.15);
+  border-radius: 1px;
+}
+.piece-visual .edge.wall.top::after { width: 100%; height: 2px; bottom: 0; left: 0; }
+.piece-visual .edge.wall.bottom::after { width: 100%; height: 2px; top: 0; left: 0; }
+.piece-visual .edge.wall.left::after { width: 2px; height: 100%; right: 0; top: 0; }
+.piece-visual .edge.wall.right::after { width: 2px; height: 100%; left: 0; top: 0; }
+
+/* ===== WIN LINE ===== */
+.cell.win-cell {
+  animation: winPulse 0.8s ease-in-out infinite alternate;
+}
+@keyframes winPulse {
+  from { box-shadow: inset 0 0 8px rgba(255,215,0,0.4); }
+  to   { box-shadow: inset 0 0 20px rgba(255,215,0,0.8); }
+}
+
+/* ===== WIN OVERLAY ===== */
+.win-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.75);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+}
+.win-overlay.show { display: flex; }
+.win-box {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 40px 50px;
+  text-align: center;
+  border: 2px solid var(--border);
+  animation: popIn 0.4s ease;
+}
+@keyframes popIn {
+  from { transform: scale(0.7); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+.win-box h2 {
+  font-size: 2rem;
+  margin-bottom: 10px;
+}
+.win-box h2.p1-win { color: var(--p1); }
+.win-box h2.p2-win { color: var(--p2); }
+.win-box p {
+  color: var(--text-dim);
+  margin-bottom: 20px;
+}
+.win-box .btn {
+  font-size: 1rem;
+  padding: 12px 30px;
+}
+
+/* ===== MESSAGE TOAST ===== */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%) translateY(80px);
+  background: var(--surface);
+  color: var(--text);
+  padding: 10px 24px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  z-index: 999;
+  opacity: 0;
+  transition: all 0.3s ease;
+  pointer-events: none;
+  max-width: 90%;
+  text-align: center;
+}
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ===== DRAW INDICATOR ===== */
+.draw-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.75);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+}
+.draw-overlay.show { display: flex; }
+
+/* ===== SCROLLBAR STYLING ===== */
+.board-wrapper::-webkit-scrollbar { width: 8px; height: 8px; }
+.board-wrapper::-webkit-scrollbar-track { background: var(--surface); }
+.board-wrapper::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🧩 パズル × 四目並べ</h1>
+</div>
+
+<div id="turnBanner" class="turn-banner p1">🟠 1P のターン</div>
+
+<div class="info-bar">
+  <div class="info-item" style="color:var(--p1);">1P山札: <span class="val" id="deck1Count">0</span></div>
+  <div class="info-item" style="color:var(--p2);">2P山札: <span class="val" id="deck2Count">0</span></div>
+  <div class="info-item">ターン: <span class="val" id="turnNum">1</span></div>
+  <div id="msgArea" class="info-item" style="color: var(--convex-color);"></div>
+</div>
+
+<div class="game-container">
+
+  <!-- 1P Hand -->
+  <div id="hand1Section" class="hand-section active">
+    <div class="hand-label"><span class="dot p1"></span> 1P の手札</div>
+    <div id="hand1" class="hand-cards"></div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div id="selectedInfo" class="selected-info" style="display:none;"></div>
+    <button class="btn btn-rotate" onclick="rotatePiece()">🔄 回転</button>
+    <button class="btn btn-pass" onclick="passTurn()">⏭ パス</button>
+    <button class="btn btn-restart" onclick="restartGame()">🔁 リスタート</button>
+  </div>
+
+  <!-- Board -->
+  <div class="board-wrapper">
+    <div id="board" class="board"></div>
+  </div>
+
+  <!-- 2P Hand -->
+  <div id="hand2Section" class="hand-section p2-hand inactive">
+    <div class="hand-label"><span class="dot p2"></span> 2P の手札</div>
+    <div id="hand2" class="hand-cards"></div>
+  </div>
+
+</div>
+
+<!-- Win overlay -->
+<div id="winOverlay" class="win-overlay">
+  <div class="win-box">
+    <h2 id="winTitle"></h2>
+    <p id="winMsg"></p>
+    <button class="btn btn-restart" onclick="restartGame()">🔁 もう一度遊ぶ</button>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast"></div>
+
+<script>
+// ====================================================================
+// パズル×四目並べ 対戦ゲーム — ゲームエンジン
+// ====================================================================
+// 辺の値: 1=凸, -1=凹, 0=壁
+// 辺の順序: [上, 右, 下, 左]
+// 噛み合い条件: 凸(-1の逆)と凹, つまり a + b === 0 かつ a !== 0
+//   壁(0) は接続なし。壁同士は OK (互いに接触なし)。
+//   壁と凸/凹が隣接すると不可。
+
+const BOARD_SIZE = 13;
+const CENTER = Math.floor(BOARD_SIZE / 2); // 6
+const WIN_LENGTH = 4;
+const HAND_MAX = 3;
+
+// --- ピースの種類定義 ---
+// edges: [上, 右, 下, 左], type: 'normal' | 'block'
+// 通常ピースのパターン
+const NORMAL_PATTERNS = [
+  { edges: [ 1, -1,  1, -1], label: '十字A' },
+  { edges: [-1,  1, -1,  1], label: '十字B' },
+  { edges: [ 1,  1, -1, -1], label: 'L字A' },
+  { edges: [-1, -1,  1,  1], label: 'L字B' },
+  { edges: [ 1, -1, -1,  1], label: 'Z字A' },
+  { edges: [-1,  1,  1, -1], label: 'Z字B' },
+  { edges: [ 1,  1,  1, -1], label: 'T字A' },
+  { edges: [-1, -1, -1,  1], label: 'T字B' },
+  { edges: [ 1,  0, -1,  1], label: '片壁A' },
+  { edges: [-1,  1,  0, -1], label: '片壁B' },
+  { edges: [ 1,  1, -1,  0], label: '片壁C' },
+  { edges: [ 0, -1,  1,  1], label: '片壁D' },
+];
+
+// ブロックピースのパターン（少なくとも1辺は壁）
+const BLOCK_PATTERNS = [
+  { edges: [ 0,  1, -1,  0], label: 'ブロA' },
+  { edges: [ 0, -1,  1,  0], label: 'ブロB' },
+  { edges: [ 1,  0,  0, -1], label: 'ブロC' },
+  { edges: [-1,  0,  0,  1], label: 'ブロD' },
+  { edges: [ 0,  0,  1, -1], label: 'ブロE' },
+  { edges: [ 0,  1,  0, -1], label: 'ブロF' },
+  { edges: [ 1, -1,  0,  0], label: 'ブロG' },
+  { edges: [ 0,  0, -1,  1], label: 'ブロH' },
+];
+
+// --- ゲーム状態 ---
+let board;        // 2D array: null or { owner: 1|2|0, edges: [...], type: 'normal'|'block'|'initial' }
+let hands;        // { 1: [...pieces], 2: [...pieces] }
+let decks;        // { 1: [...], 2: [...] } プレイヤー専用山札
+let currentPlayer; // 1 or 2
+let selectedHandIdx; // 手札の選択インデックス
+let rotation;     // 現在の回転回数 (0-3, 各90度)
+let turnNumber;
+let gameOver;
+let placeableCells; // Set of "r,c" strings
+
+// ====================================================================
+// ユーティリティ
+// ====================================================================
+
+/** 辺配列を90度時計回りに回転 (上→右→下→左 → 左→上→右→下) */
+function rotateEdges(edges, times) {
+  let e = [...edges];
+  for (let i = 0; i < (times % 4); i++) {
+    e = [e[3], e[0], e[1], e[2]];
+  }
+  return e;
+}
+
+/** 2辺が噛み合うか判定（厳密ルール）
+ *  凸と凹のみ接続可能。それ以外（壁を含む）はすべて不可。 */
+function edgesMatch(a, b) {
+  return (a === 1 && b === -1) || (a === -1 && b === 1);
+}
+
+/** 方向オフセット: 上,右,下,左 */
+const DIR = [[-1,0],[0,1],[1,0],[0,-1]];
+/** 反対方向 */
+const OPP = [2, 3, 0, 1];
+
+/** 配置可能か判定 */
+function canPlace(row, col, edges) {
+  if (row < 0 || row >= BOARD_SIZE || col < 0 || col >= BOARD_SIZE) return { ok: false, reason: '盤面外' };
+  if (board[row][col] !== null) return { ok: false, reason: '既にピースがある' };
+
+  let hasNeighbor = false;
+  for (let d = 0; d < 4; d++) {
+    const nr = row + DIR[d][0];
+    const nc = col + DIR[d][1];
+    if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+    const neighbor = board[nr][nc];
+    if (neighbor === null) continue;
+    hasNeighbor = true;
+    // 隣接ピースとの噛み合わせ判定
+    const myEdge = edges[d];
+    const theirEdge = neighbor.edges[OPP[d]];
+    if (!edgesMatch(myEdge, theirEdge)) {
+      return { ok: false, reason: `噛み合わせ不一致 (${dirName(d)}辺)` };
+    }
+  }
+  if (!hasNeighbor) return { ok: false, reason: '隣接ピースがない' };
+  return { ok: true };
+}
+
+function dirName(d) {
+  return ['上','右','下','左'][d];
+}
+
+function edgeSymbol(v) {
+  if (v === 1) return '凸';
+  if (v === -1) return '凹';
+  return '壁';
+}
+
+function edgeSymClass(v) {
+  if (v === 1) return 'convex';
+  if (v === -1) return 'concave';
+  return 'wall';
+}
+
+/** シャッフル (Fisher-Yates) */
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// ====================================================================
+// 山札生成（プレイヤー別）
+// ====================================================================
+
+/** プレイヤー専用山札を生成する
+ *  - 1P山札: オレンジ通常ピース + 灰色ブロックピース
+ *  - 2P山札: 緑通常ピース + 灰色ブロックピース
+ */
+function createDecks() {
+  const d1 = []; // 1P専用山札
+  const d2 = []; // 2P専用山札
+
+  // 通常ピース: 各パターン2枚ずつ、それぞれのプレイヤー山札に入れる
+  for (const p of NORMAL_PATTERNS) {
+    d1.push({ edges: [...p.edges], type: 'normal', owner: 1, label: p.label });
+    d1.push({ edges: [...p.edges], type: 'normal', owner: 1, label: p.label });
+    d2.push({ edges: [...p.edges], type: 'normal', owner: 2, label: p.label });
+    d2.push({ edges: [...p.edges], type: 'normal', owner: 2, label: p.label });
+  }
+
+  // ブロックピース: 各パターン1枚ずつ、両方の山札に入れる
+  for (const p of BLOCK_PATTERNS) {
+    d1.push({ edges: [...p.edges], type: 'block', owner: 0, label: p.label });
+    d2.push({ edges: [...p.edges], type: 'block', owner: 0, label: p.label });
+  }
+
+  return { 1: shuffle(d1), 2: shuffle(d2) };
+}
+
+// ====================================================================
+// 勝利判定
+// ====================================================================
+
+/** 4方向チェック: 横, 縦, 右下がり斜め, 右上がり斜め */
+const CHECK_DIRS = [[0,1],[1,0],[1,1],[1,-1]];
+
+function checkWin(player) {
+  const winCells = [];
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      for (const [dr, dc] of CHECK_DIRS) {
+        const cells = [];
+        let ok = true;
+        for (let i = 0; i < WIN_LENGTH; i++) {
+          const nr = r + dr * i;
+          const nc = c + dc * i;
+          if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) { ok = false; break; }
+          const piece = board[nr][nc];
+          if (!piece || piece.type !== 'normal' || piece.owner !== player) { ok = false; break; }
+          cells.push([nr, nc]);
+        }
+        if (ok && cells.length === WIN_LENGTH) {
+          return cells;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+// ====================================================================
+// 配置可能セル計算
+// ====================================================================
+
+function computePlaceableCells() {
+  placeableCells = new Set();
+  if (selectedHandIdx === null || gameOver) return;
+
+  const piece = hands[currentPlayer][selectedHandIdx];
+  if (!piece) return;
+
+  const edges = rotateEdges(piece.edges, rotation);
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      const result = canPlace(r, c, edges);
+      if (result.ok) {
+        placeableCells.add(`${r},${c}`);
+      }
+    }
+  }
+}
+
+/** 全手札×全回転で1つでも置けるか */
+function canPlayerMove(player) {
+  for (let hi = 0; hi < hands[player].length; hi++) {
+    const piece = hands[player][hi];
+    for (let rot = 0; rot < 4; rot++) {
+      const edges = rotateEdges(piece.edges, rot);
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          if (canPlace(r, c, edges).ok) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// ====================================================================
+// UI レンダリング
+// ====================================================================
+
+function renderPieceVisual(piece, edges, size) {
+  // Returns an HTML string for a piece visual
+  let cls = 'piece-visual';
+  if (piece.type === 'block') cls += ' block';
+  else if (piece.type === 'initial') cls += ' neutral';
+  else if (piece.owner === 1) cls += ' p1';
+  else cls += ' p2';
+
+  const dirs = ['top', 'right', 'bottom', 'left'];
+  let edgeHtml = '';
+  for (let d = 0; d < 4; d++) {
+    const v = edges[d];
+    let eCls = `edge ${dirs[d]}`;
+    if (v === 1) eCls += ' convex';
+    else if (v === -1) eCls += ' concave';
+    else eCls += ' wall';
+    edgeHtml += `<div class="${eCls}"></div>`;
+  }
+
+  return `<div class="${cls}" style="width:${size}px;height:${size}px;"><div class="body"></div>${edgeHtml}</div>`;
+}
+
+function renderHand(player) {
+  const container = document.getElementById(`hand${player}`);
+  container.innerHTML = '';
+  const hand = hands[player];
+  hand.forEach((piece, idx) => {
+    const card = document.createElement('div');
+    card.className = 'piece-card';
+    if (player === currentPlayer && idx === selectedHandIdx) {
+      card.classList.add('selected');
+    }
+    const displayEdges = (player === currentPlayer && idx === selectedHandIdx)
+      ? rotateEdges(piece.edges, rotation)
+      : piece.edges;
+    card.innerHTML = `<div class="piece-mini">${renderPieceVisual(piece, displayEdges, 54)}</div>`;
+    card.onclick = () => selectHandPiece(player, idx);
+    container.appendChild(card);
+  });
+}
+
+function renderBoard() {
+  const boardEl = document.getElementById('board');
+  boardEl.style.gridTemplateColumns = `repeat(${BOARD_SIZE}, 52px)`;
+  boardEl.style.gridTemplateRows = `repeat(${BOARD_SIZE}, 52px)`;
+  boardEl.innerHTML = '';
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.row = r;
+      cell.dataset.col = c;
+
+      const piece = board[r][c];
+      if (piece) {
+        cell.classList.add('occupied');
+        cell.innerHTML = `<div class="board-piece">${renderPieceVisual(piece, piece.edges, 52)}</div>`;
+      } else if (placeableCells.has(`${r},${c}`)) {
+        cell.classList.add('placeable');
+        cell.onclick = () => placePiece(r, c);
+      }
+
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+function renderAll() {
+  renderHand(1);
+  renderHand(2);
+  renderBoard();
+  updateTurnBanner();
+  updateInfoBar();
+  updateSelectedInfo();
+  updateHandSections();
+}
+
+function updateTurnBanner() {
+  const b = document.getElementById('turnBanner');
+  if (gameOver) {
+    b.className = 'turn-banner';
+    b.textContent = 'ゲーム終了';
+    return;
+  }
+  if (currentPlayer === 1) {
+    b.className = 'turn-banner p1';
+    b.textContent = '🟠 1P のターン';
+  } else {
+    b.className = 'turn-banner p2';
+    b.textContent = '🟢 2P のターン';
+  }
+}
+
+function updateInfoBar() {
+  document.getElementById('deck1Count').textContent = decks[1].length;
+  document.getElementById('deck2Count').textContent = decks[2].length;
+  document.getElementById('turnNum').textContent = turnNumber;
+}
+
+function updateSelectedInfo() {
+  const el = document.getElementById('selectedInfo');
+  if (selectedHandIdx === null || gameOver) {
+    el.style.display = 'none';
+    return;
+  }
+  const piece = hands[currentPlayer][selectedHandIdx];
+  if (!piece) { el.style.display = 'none'; return; }
+  const edges = rotateEdges(piece.edges, rotation);
+  const dirs = ['上','右','下','左'];
+  let html = '選択中: ';
+  for (let d = 0; d < 4; d++) {
+    const s = edgeSymbol(edges[d]);
+    const cls = edgeSymClass(edges[d]);
+    html += `<span class="edge-label">${dirs[d]}<span class="sym ${cls}">${s}</span></span> `;
+  }
+  const tyLabel = piece.type === 'block' ? '(ブロック)' : `(${piece.owner}P)`;
+  html += tyLabel;
+  el.innerHTML = html;
+  el.style.display = 'flex';
+}
+
+function updateHandSections() {
+  const s1 = document.getElementById('hand1Section');
+  const s2 = document.getElementById('hand2Section');
+  if (currentPlayer === 1) {
+    s1.className = 'hand-section active';
+    s2.className = 'hand-section p2-hand inactive';
+  } else {
+    s1.className = 'hand-section inactive';
+    s2.className = 'hand-section p2-hand active';
+  }
+}
+
+// ====================================================================
+// ゲーム操作
+// ====================================================================
+
+function selectHandPiece(player, idx) {
+  if (gameOver) return;
+  if (player !== currentPlayer) {
+    showToast('自分の手番で自分の手札を選んでください');
+    return;
+  }
+  selectedHandIdx = idx;
+  rotation = 0;
+  computePlaceableCells();
+  renderAll();
+}
+
+function rotatePiece() {
+  if (gameOver || selectedHandIdx === null) {
+    showToast('先に手札を選択してください');
+    return;
+  }
+  rotation = (rotation + 1) % 4;
+  computePlaceableCells();
+  renderAll();
+}
+
+function placePiece(row, col) {
+  if (gameOver || selectedHandIdx === null) return;
+
+  const piece = hands[currentPlayer][selectedHandIdx];
+  const edges = rotateEdges(piece.edges, rotation);
+  const result = canPlace(row, col, edges);
+  if (!result.ok) {
+    showToast(`配置不可: ${result.reason}`);
+    return;
+  }
+
+  // 配置
+  board[row][col] = {
+    owner: piece.owner,
+    edges: edges,
+    type: piece.type
+  };
+
+  // 手札から除去
+  hands[currentPlayer].splice(selectedHandIdx, 1);
+  selectedHandIdx = null;
+  rotation = 0;
+  placeableCells = new Set();
+
+  // 勝利判定
+  if (piece.type === 'normal') {
+    const winCells = checkWin(piece.owner);
+    if (winCells) {
+      gameOver = true;
+      renderAll();
+      highlightWin(winCells);
+      showWin(piece.owner);
+      return;
+    }
+  }
+
+  // ターン交代
+  switchTurn();
+}
+
+function switchTurn() {
+  currentPlayer = currentPlayer === 1 ? 2 : 1;
+  turnNumber++;
+
+  // 手札補充（上限4枚未満なら山札から引く）
+  drawCard(currentPlayer);
+
+  selectedHandIdx = null;
+  rotation = 0;
+  placeableCells = new Set();
+
+  // 手札が0枚で山札もなければ引き分けチェック
+  if (hands[1].length === 0 && hands[2].length === 0 && decks[1].length === 0 && decks[2].length === 0) {
+    gameOver = true;
+    renderAll();
+    showDraw();
+    return;
+  }
+
+  renderAll();
+
+  // 配置可能チェック
+  if (!canPlayerMove(currentPlayer)) {
+    const pName = currentPlayer === 1 ? '1P' : '2P';
+    showToast(`${pName} はどのピースも配置できません。パスを推奨します。`);
+    document.getElementById('msgArea').textContent = '⚠ 配置不可 — パス推奨';
+  } else {
+    document.getElementById('msgArea').textContent = '';
+  }
+}
+
+function drawCard(player) {
+  // プレイヤー専用山札から引く（自分の色の通常ピース or ブロックのみ）
+  if (hands[player].length < HAND_MAX && decks[player].length > 0) {
+    hands[player].push(decks[player].pop());
+  }
+}
+
+function passTurn() {
+  if (gameOver) return;
+  showToast(`${currentPlayer === 1 ? '1P' : '2P'} がパスしました`);
+  switchTurn();
+}
+
+function highlightWin(cells) {
+  const boardEl = document.getElementById('board');
+  cells.forEach(([r, c]) => {
+    const idx = r * BOARD_SIZE + c;
+    const cellEl = boardEl.children[idx];
+    if (cellEl) cellEl.classList.add('win-cell');
+  });
+}
+
+function showWin(player) {
+  const overlay = document.getElementById('winOverlay');
+  const title = document.getElementById('winTitle');
+  const msg = document.getElementById('winMsg');
+
+  title.className = player === 1 ? 'p1-win' : 'p2-win';
+  title.textContent = player === 1 ? '🟠 1P の勝利！' : '🟢 2P の勝利！';
+  msg.textContent = `${player === 1 ? 'オレンジ' : 'グリーン'}が四目並べを達成しました！`;
+  overlay.classList.add('show');
+}
+
+function showDraw() {
+  const overlay = document.getElementById('winOverlay');
+  const title = document.getElementById('winTitle');
+  const msg = document.getElementById('winMsg');
+  title.className = '';
+  title.textContent = '引き分け';
+  msg.textContent = '両プレイヤーともピースがなくなりました。';
+  overlay.classList.add('show');
+}
+
+// ====================================================================
+// トースト通知
+// ====================================================================
+
+let toastTimer;
+function showToast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ====================================================================
+// ゲーム初期化
+// ====================================================================
+
+function initGame() {
+  // 盤面初期化
+  board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+
+  // 中央に初期ピース配置 (全方向凸凹ある接続しやすいピース)
+  board[CENTER][CENTER] = {
+    owner: 0,
+    edges: [-1, -1, -1, -1], // 四方向すべて凹 — 凸ピースが接続しやすい
+    type: 'initial'
+  };
+
+  // プレイヤー専用山札生成
+  decks = createDecks();
+
+  // 手札初期化（各プレイヤーが自分の山札から引く）
+  hands = { 1: [], 2: [] };
+  for (let i = 0; i < HAND_MAX; i++) {
+    if (decks[1].length > 0) hands[1].push(decks[1].pop());
+    if (decks[2].length > 0) hands[2].push(decks[2].pop());
+  }
+
+  currentPlayer = 1;
+  selectedHandIdx = null;
+  rotation = 0;
+  turnNumber = 1;
+  gameOver = false;
+  placeableCells = new Set();
+
+  document.getElementById('winOverlay').classList.remove('show');
+  document.getElementById('msgArea').textContent = '';
+
+  renderAll();
+
+  // ボードを中央にスクロール
+  setTimeout(() => {
+    const wrapper = document.querySelector('.board-wrapper');
+    const cellSize = 52;
+    const cx = CENTER * cellSize - wrapper.clientWidth / 2 + cellSize / 2;
+    const cy = CENTER * cellSize - wrapper.clientHeight / 2 + cellSize / 2;
+    wrapper.scrollLeft = cx;
+    wrapper.scrollTop = cy;
+  }, 50);
+}
+
+function restartGame() {
+  initGame();
+}
+
+// --- スタート ---
+initGame();
+</script>
+</body>
+</html>
